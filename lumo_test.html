@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lumo ESP32-C3 BLE Tester</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+    }
+    .wrap { width: 100%; max-width: 680px; display: grid; gap: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; }
+    .sub { margin: 0; color: var(--muted); font-size: 13px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: var(--blue);
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-on { background: var(--green); color: #052e16; }
+    .btn-off { background: var(--red); }
+    .btn-warn { background: var(--amber); color: #1f1300; }
+    .btn-sec { background: #475569; }
+    .pill {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #334155;
+    }
+    .pill.ok { background: #14532d; color: #86efac; }
+    .pill.on { background: #166534; color: #bbf7d0; }
+    input {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 14px;
+      flex: 1;
+      min-width: 140px;
+    }
+    pre {
+      margin: 0;
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      height: 220px;
+      overflow: auto;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <div>
+          <h1>Lumo ESP32-C3 BLE Control Tester</h1>
+          <p class="sub">Chrome / Edge Web Bluetooth &bull; Service 4fafc201...914b</p>
+        </div>
+        <span id="connBadge" class="pill">Disconnected</span>
+      </div>
+      <div class="row" style="margin-top: 14px;">
+        <button id="btnConnect">Connect Lumo-ESP32</button>
+        <button id="btnConnectAll" class="btn-sec">Scan All BLE Devices</button>
+        <button id="btnDisconnect" class="btn-sec" disabled>Disconnect</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+        <strong>Device Logs (over BLE)</strong>
+        <div class="row">
+          <label class="sub" style="display:flex;gap:6px;align-items:center;"><input id="logAutoScroll" type="checkbox" checked style="flex:0;min-width:0;" /> Auto-scroll</label>
+          <button id="btnClearDevLog" class="btn-sec" style="padding:6px 12px;font-size:12px;">Clear</button>
+        </div>
+      </div>
+      <pre id="devLog"></pre>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
+        <strong>Relay 1 (GPIO 3 &bull; Wall Switch GPIO 4)</strong>
+        <span id="relayBadge" class="pill">State: Unknown</span>
+      </div>
+      <div class="row">
+        <button id="btnOn" class="btn-on" disabled>R1_ON</button>
+        <button id="btnOff" class="btn-off" disabled>R1_OFF</button>
+        <button id="btnToggle" class="btn-warn" disabled>R1_TOGGLE</button>
+        <button id="btnStatus" class="btn-sec" disabled>STATUS</button>
+      </div>
+      <div class="row" style="margin-top: 10px;">
+        <button id="btnTimer1" class="btn-sec" disabled>Timer 1 min (TIMER:1:1)</button>
+        <button id="btnTimer0" class="btn-sec" disabled>Cancel Timer (TIMER:1:0)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+        <strong>Wi-Fi Provisioning (2.4 GHz) &amp; Custom Command</strong>
+        <span id="wifiBadge" class="pill">Wi-Fi: Unknown</span>
+      </div>
+      <div class="row" style="margin-bottom: 10px;">
+        <button id="btnScanWifi" class="btn-sec" disabled>SCAN_WIFI</button>
+        <button id="btnGetWifi" class="btn-sec" disabled>GET_WIFI</button>
+        <button id="btnClearWifi" class="btn-sec" disabled>CLEAR_WIFI</button>
+      </div>
+      <div id="wifiList" class="row" style="margin-bottom: 10px;"></div>
+      <div class="row" style="margin-bottom: 10px;">
+        <input id="wifiSsid" placeholder="2.4 GHz Wi-Fi SSID" />
+        <input id="wifiPass" type="password" placeholder="Wi-Fi Password" />
+        <button id="btnSetWifi" class="btn-on" disabled>Connect Wi-Fi</button>
+      </div>
+      <div class="row" style="margin-bottom: 10px;">
+        <input id="rawCmd" placeholder="Custom command (e.g. R1_ON)" />
+        <button id="btnSendRaw" disabled>Send</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+        <strong>EMQX Cloud MQTT Control</strong>
+        <div class="row">
+          <span id="mqttDevBadge" class="pill">Device: Unknown</span>
+          <span id="mqttStateBadge" class="pill">MQTT Relay: Unknown</span>
+        </div>
+      </div>
+      <div class="row" style="margin-bottom: 10px;">
+        <input id="mqttUsername" value="" autocomplete="username" placeholder="MQTT username" />
+        <input id="mqttPassword" type="password" autocomplete="current-password" placeholder="MQTT password" />
+      </div>
+      <div class="row" style="margin-bottom: 10px;">
+        <button id="btnMqttConn">Connect Cloud MQTT</button>
+        <button id="btnMqttDisc" class="btn-sec" disabled>Disconnect MQTT</button>
+        <button id="btnMqttOn" class="btn-on" disabled>MQTT ON</button>
+        <button id="btnMqttOff" class="btn-off" disabled>MQTT OFF</button>
+        <button id="btnMqttTimer1" class="btn-sec" disabled>MQTT Timer 1m</button>
+      </div>
+      <pre id="log"></pre>
+    </div>
+  </div>
+
+  <script>
+    const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+    const CHAR_UUID    = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+
+    let device = null;
+    let char = null;
+    let logPartial = "";
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+
+    const $ = (id) => document.getElementById(id);
+    const cmdButtons = [
+      "btnOn", "btnOff", "btnToggle", "btnStatus",
+      "btnTimer1", "btnTimer0", "btnScanWifi", "btnGetWifi",
+      "btnClearWifi", "btnSetWifi", "btnSendRaw"
+    ];
+
+    function addLog(msg) {
+      const t = new Date().toLocaleTimeString();
+      $("log").textContent += `[${t}] ${msg}\n`;
+      $("log").scrollTop = $("log").scrollHeight;
+    }
+
+    // Device log stream: BLE notifications may split lines, so buffer until "\n".
+    function appendDevLog(chunk) {
+      logPartial += chunk;
+      const lines = logPartial.split("\n");
+      logPartial = lines.pop();
+      if (lines.length === 0) return;
+      const pre = $("devLog");
+      const stamp = new Date().toLocaleTimeString();
+      pre.textContent += lines.map((l) => `[${stamp}] ${l.replace(/\r$/, "")}`).join("\n") + "\n";
+      if ($("logAutoScroll").checked) pre.scrollTop = pre.scrollHeight;
+    }
+
+    $("btnClearDevLog").onclick = () => { $("devLog").textContent = ""; logPartial = ""; };
+
+    function setConnected(connected) {
+      $("connBadge").textContent = connected ? `Connected (${device?.name || "ESP32"})` : "Disconnected";
+      $("connBadge").className = connected ? "pill ok" : "pill";
+      $("btnDisconnect").disabled = !connected;
+      cmdButtons.forEach((id) => ($(id).disabled = !connected));
+    }
+
+    function handleNotification(text) {
+      if (text.startsWith("LOG:")) {
+        appendDevLog(text.slice(4));
+        return;
+      }
+      addLog("RX <- " + text);
+      if (text.includes("R1:1")) {
+        $("relayBadge").textContent = "State: ON (1)";
+        $("relayBadge").className = "pill on";
+      } else if (text.includes("R1:0")) {
+        $("relayBadge").textContent = "State: OFF (0)";
+        $("relayBadge").className = "pill";
+      }
+      if (text.startsWith("WIFI_NET:")) {
+        const parts = text.split(":");
+        const ssid = parts[1] || "";
+        const rssi = parts[2] || "";
+        const locked = parts[3] === "1" ? "🔒" : "🔓";
+        if (ssid) {
+          const btn = document.createElement("button");
+          btn.className = "btn-sec";
+          btn.style.padding = "6px 10px";
+          btn.style.fontSize = "12px";
+          btn.textContent = `${locked} ${ssid} (${rssi} dBm)`;
+          btn.onclick = () => ($("wifiSsid").value = ssid);
+          $("wifiList").appendChild(btn);
+        }
+      } else if (text.startsWith("WIFI_STATE:")) {
+        const state = text.slice("WIFI_STATE:".length);
+        $("wifiBadge").textContent = "Wi-Fi: " + state;
+        $("wifiBadge").className = state.startsWith("CONNECTED") ? "pill ok" : "pill";
+      }
+    }
+
+    async function connect(scanAll = false) {
+      if (!navigator.bluetooth) {
+        addLog("ERROR: Web Bluetooth not available. Open this page in Chrome/Edge via http://localhost:8765/lumo_test.html");
+        return;
+      }
+      try {
+        const opts = scanAll
+          ? { acceptAllDevices: true, optionalServices: [SERVICE_UUID] }
+          : { filters: [{ namePrefix: "Lumo" }], optionalServices: [SERVICE_UUID] };
+        addLog("Opening Bluetooth chooser...");
+        device = await navigator.bluetooth.requestDevice(opts);
+        device.addEventListener("gattserverdisconnected", () => {
+          addLog("Disconnected from device.");
+          setConnected(false);
+        });
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        char = await service.getCharacteristic(CHAR_UUID);
+        await char.startNotifications();
+        char.addEventListener("characteristicvaluechanged", (e) => {
+          handleNotification(dec.decode(e.target.value));
+        });
+        setConnected(true);
+        addLog("Connected and subscribed to notifications!");
+        try {
+          const initVal = await char.readValue();
+          handleNotification(dec.decode(initVal));
+        } catch {}
+      } catch (err) {
+        addLog("Connect error: " + err.message);
+      }
+    }
+
+    async function sendCmd(cmd) {
+      if (!char) return;
+      try {
+        addLog("TX -> " + cmd);
+        const bytes = enc.encode(cmd);
+        if (char.writeValueWithResponse) {
+          await char.writeValueWithResponse(bytes);
+        } else {
+          await char.writeValue(bytes);
+        }
+      } catch (err) {
+        addLog("Send error: " + err.message);
+      }
+    }
+
+    $("btnConnect").onclick = () => connect(false);
+    $("btnConnectAll").onclick = () => connect(true);
+    $("btnDisconnect").onclick = () => device?.gatt?.disconnect();
+    $("btnOn").onclick = () => sendCmd("R1_ON");
+    $("btnOff").onclick = () => sendCmd("R1_OFF");
+    $("btnToggle").onclick = () => sendCmd("R1_TOGGLE");
+    $("btnStatus").onclick = () => sendCmd("STATUS");
+    $("btnTimer1").onclick = () => sendCmd("TIMER:1:1");
+    $("btnTimer0").onclick = () => sendCmd("TIMER:1:0");
+    $("btnScanWifi").onclick = () => {
+      $("wifiList").innerHTML = "";
+      sendCmd("SCAN_WIFI");
+    };
+    $("btnGetWifi").onclick = () => sendCmd("GET_WIFI");
+    $("btnClearWifi").onclick = () => sendCmd("CLEAR_WIFI");
+    $("btnSetWifi").onclick = () => {
+      const ssid = $("wifiSsid").value.trim();
+      const pass = $("wifiPass").value;
+      if (!ssid) {
+        addLog("Enter a 2.4 GHz Wi-Fi SSID first.");
+        return;
+      }
+      sendCmd(`SET_WIFI:${ssid}:${pass}`);
+    };
+    $("btnSendRaw").onclick = () => {
+      const v = $("rawCmd").value.trim();
+      if (v) sendCmd(v);
+    };
+
+    // ── MQTT 3.1.1 over the EMQX Cloud secure WebSocket endpoint ───────────
+    const MQTT_HOST = "YOUR_BROKER_ADDRESS";
+    const MQTT_WS_URL = `wss://${MQTT_HOST}:8084/mqtt`;
+    let mqttWs = null;
+    let mqttPingTimer = null;
+    let mqttPacketId = 1;
+    let mqttCredentials = null;
+
+    function mqttStr(s) {
+      const b = enc.encode(s);
+      return new Uint8Array([(b.length >> 8) & 0xff, b.length & 0xff, ...b]);
+    }
+    function mqttConnectPacket(clientId, username, password) {
+      const fields = [
+        mqttStr("MQTT"),
+        new Uint8Array([0x04, 0xc2, 0x00, 0x3c]),
+        mqttStr(clientId),
+        mqttStr(username),
+        mqttStr(password)
+      ];
+      const bodyLength = fields.reduce((length, field) => length + field.length, 0);
+      const body = new Uint8Array(bodyLength);
+      let offset = 0;
+      for (const field of fields) {
+        body.set(field, offset);
+        offset += field.length;
+      }
+      return mqttFrame(0x10, body);
+    }
+    function mqttEncLen(n) {
+      const out = [];
+      do {
+        let d = n % 128;
+        n = Math.floor(n / 128);
+        if (n > 0) d |= 0x80;
+        out.push(d);
+      } while (n > 0);
+      return new Uint8Array(out);
+    }
+    function mqttFrame(typeFlags, body) {
+      const lenBytes = mqttEncLen(body.length);
+      const res = new Uint8Array(1 + lenBytes.length + body.length);
+      res[0] = typeFlags;
+      res.set(lenBytes, 1);
+      res.set(body, 1 + lenBytes.length);
+      return res;
+    }
+    function setMqttConnected(on) {
+      $("btnMqttConn").disabled = on;
+      $("btnMqttDisc").disabled = !on;
+      $("btnMqttOn").disabled = !on;
+      $("btnMqttOff").disabled = !on;
+      $("btnMqttTimer1").disabled = !on;
+    }
+    function mqttPublish(topic, payload) {
+      if (!mqttWs || mqttWs.readyState !== 1) return;
+      const t = mqttStr(topic);
+      const p = enc.encode(payload);
+      const body = new Uint8Array(t.length + p.length);
+      body.set(t, 0);
+      body.set(p, t.length);
+      mqttWs.send(mqttFrame(0x30, body));
+      addLog(`MQTT TX -> ${topic} : ${payload}`);
+    }
+    function handleMqttPacket(buf) {
+      let idx = 0;
+      while (idx < buf.length) {
+        const hdr = buf[idx++];
+        let mult = 1, rem = 0, b;
+        do {
+          if (idx >= buf.length) return;
+          b = buf[idx++];
+          rem += (b & 127) * mult;
+          mult *= 128;
+        } while (b & 128);
+        const body = buf.slice(idx, idx + rem);
+        idx += rem;
+        const type = hdr & 0xf0;
+        if (type === 0x20) {
+          if (body.length < 2 || body[1] !== 0) {
+            addLog(`MQTT connection rejected (CONNACK code ${body[1] ?? "unknown"}). Check deployment credentials/access.`);
+            mqttWs.close();
+            return;
+          }
+          addLog(`MQTT connected to ${MQTT_HOST}!`);
+          setMqttConnected(true);
+          const pid = mqttPacketId++;
+          const topic = mqttStr("home/esp32/#");
+          const subBody = new Uint8Array(2 + topic.length + 1);
+          subBody[0] = (pid >> 8) & 0xff;
+          subBody[1] = pid & 0xff;
+          subBody.set(topic, 2);
+          subBody[2 + topic.length] = 0;
+          mqttWs.send(mqttFrame(0x82, subBody));
+        } else if (type === 0x30) {
+          const qos = (hdr >> 1) & 0x03;
+          const tlen = (body[0] << 8) | body[1];
+          const topic = dec.decode(body.slice(2, 2 + tlen));
+          const offset = 2 + tlen + (qos > 0 ? 2 : 0);
+          const msg = dec.decode(body.slice(offset));
+          addLog(`MQTT RX <- ${topic} : ${msg}`);
+          if (topic === "home/esp32/status") {
+            $("mqttDevBadge").textContent = "Device: " + msg;
+            $("mqttDevBadge").className = msg === "online" ? "pill ok" : "pill";
+          } else if (topic === "home/esp32/relay1/state") {
+            $("mqttStateBadge").textContent = "MQTT Relay: " + msg;
+            $("mqttStateBadge").className = msg === "ON" ? "pill on" : "pill";
+          }
+        }
+      }
+    }
+
+    $("btnMqttConn").onclick = () => {
+      const username = $("mqttUsername").value.trim();
+      const password = $("mqttPassword").value;
+      if (!username || !password) {
+        addLog("Enter the EMQX MQTT username and password.");
+        return;
+      }
+      if (mqttWs) mqttWs.close();
+      mqttCredentials = { username, password };
+      $("mqttPassword").value = "";
+      addLog(`Connecting to ${MQTT_WS_URL} ...`);
+      mqttWs = new WebSocket(MQTT_WS_URL, "mqtt");
+      mqttWs.binaryType = "arraybuffer";
+      mqttWs.onopen = () => {
+        if (!mqttCredentials) return;
+        const clientId = "lumo-web-" + Math.random().toString(16).slice(2, 10);
+        mqttWs.send(mqttConnectPacket(clientId, mqttCredentials.username, mqttCredentials.password));
+        mqttCredentials = null;
+        mqttPingTimer = setInterval(() => {
+          if (mqttWs && mqttWs.readyState === 1) mqttWs.send(new Uint8Array([0xc0, 0x00]));
+        }, 25000);
+      };
+      mqttWs.onmessage = (e) => handleMqttPacket(new Uint8Array(e.data));
+      mqttWs.onclose = () => {
+        clearInterval(mqttPingTimer);
+        setMqttConnected(false);
+        addLog("MQTT disconnected.");
+      };
+      mqttWs.onerror = () => addLog("MQTT WebSocket error.");
+    };
+    $("btnMqttDisc").onclick = () => {
+      mqttCredentials = null;
+      if (mqttWs) mqttWs.close();
+    };
+    $("btnMqttOn").onclick = () => mqttPublish("home/esp32/relay1/set", "ON");
+    $("btnMqttOff").onclick = () => mqttPublish("home/esp32/relay1/set", "OFF");
+    $("btnMqttTimer1").onclick = () => mqttPublish("home/esp32/relay1/timer/set", "1");
+  </script>
+</body>
+</html>

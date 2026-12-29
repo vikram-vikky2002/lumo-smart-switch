@@ -1,0 +1,4 @@
+# Node dependencies and local env files
+node_modules/
+.env
+.vscode/

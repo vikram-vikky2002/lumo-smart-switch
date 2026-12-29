@@ -1,0 +1,7 @@
+# Your real settings: never upload these
+mqtt_secrets.h
+.env
+
+node_modules/
+.vscode/
+__pycache__/
